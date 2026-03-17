@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Checklist">
+    <meta name="theme-color" content="#1565C0">
+    <title>Checklist Mensal</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            background-color: #f5f5f5;
+            margin: 0;
+            padding: 0;
+            overflow-x: auto;
+        }
+        .tabs {
+            display: flex;
+            overflow-x: auto;
+            background-color: #fff;
+            border-bottom: 1px solid #ccc;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        .tab {
+            padding: 10px 15px;
+            cursor: pointer;
+            border-right: 1px solid #ccc;
+            white-space: nowrap;
+            background-color: #eee;
+            color: #666;
+        }
+        .tab.active {
+            background-color: #1565C0;
+            color: #fff;
+        }
+        .tab.past {
+            color: #aaa;
+        }
+        .tab.future {
+            color: #666;
+        }
+        .container {
+            display: none;
+        }
+        .container.active {
+            display: block;
+        }
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            table-layout: fixed;
+        }
+        th, td {
+            border: 1px solid #ccc;
+            padding: 5px;
+            text-align: center;
+            font-size: 11px;
+            min-width: 36px;
+            height: 36px;
+            cursor: pointer;
+        }
+        th.task {
+            position: sticky;
+            left: 0;
+            background-color: #fff;
+            z-index: 5;
+            font-size: 13px;
+            text-align: left;
+            width: 150px;
+        }
+        th.day {
+            position: sticky;
+            top: 40px;
+            background-color: #fff;
+            z-index: 5;
+        }
+        th.day.sunday {
+            background-color: #ffcccc;
+        }
+        th.day.saturday {
+            background-color: #e0e0e0;
+        }
+        td.checked {
+            background-color: #4CAF50;
+            color: #fff;
+        }
+        input.custom {
+            width: 100%;
+            border: none;
+            background: transparent;
+            font-size: 13px;
+            text-align: left;
+        }
+        .progress {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            background-color: #1565C0;
+            color: #fff;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+        .today-btn {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+            background-color: #1565C0;
+            color: #fff;
+            padding: 10px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: none;
+        }
+        .today-btn.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="tabs" id="tabs"></div>
+    <div id="containers"></div>
+    <div class="progress" id="progress">0% concluído</div>
+    <div class="today-btn" id="todayBtn" onclick="scrollToToday()">Hoje</div>
+    <script>
+        const tasks = [
+            'Café', 'Ovo', 'Limão', 'Banana', 'Vinho/Uva', 'Outras Frutas', 'Aveia/Linhaça', 'Alho', 'Gengibre', 'Verdura',
+            'Canela', 'Maca/Tribulus', 'Cúrcuma', 'Castanha do Pará', 'Nozes', 'Amendoa', 'Beber água', 'Água Alcalina', 'Suco',
+            'Valsartana', 'Desvenla', 'Lugol', 'Propólis', 'Vitamina D3', 'Zinco', 'Magnésio', 'K2', 'Fish Oil', 'Côco (óleo/água)',
+            'Toalete', 'Respiração', 'Alongamento', 'Caminhada', 'Flexão', 'Abdominal', 'Academia', 'Sol/Suor', 'Arrumações',
+            'Varrer', 'Plantas', 'Baterias', 'Trigo', 'Refrigerante', 'Joff', 'Açucar', 'Oração', 'Liturgia Diária', 'Homilia',
+            'Meditação', 'Terço', 'Santo do dia', 'O Globo', 'Folha', 'Lit. Imaginação', 'Fluminense', 'Google News', 'Instagram',
+            'Facebook', 'Twitter TR', 'Twitter TRFlu', 'N. Iguaçu', 'Conceito', 'Mitra', 'Bolsa', 'Outro$', 'Agenda', 'Calendar',
+            'Histórico', 'Arq. Morto', 'Análises', 'Relatórios', 'Oss/Pend.', 'Contas', 'NFs', 'Backups', 'Inadimpl.', 'Vazios',
+            'Jurisprud.', 'IA', 'Merc. Imob.', 'Bíblia', 'Logica', 'Trivium', 'Suma', 'Carpeaux', 'Catecismo', 'Princípios',
+            'Inglês', 'Latim', 'Adler', 'Ensino Crianças', '', ''
+        ];
+        const months = [];
+        for (let year = 2026; year <= 2030; year++) {
+            for (let month = (year === 2026 ? 3 : 0); month < 12; month++) {
+                if (year === 2030 && month > 11) break;
+                months.push({ year, month: month + 1, name: `${['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][month]}/${year.toString().slice(-2)}` });
+            }
+        }
+        const now = new Date();
+        const currentMonthIndex = months.findIndex(m => m.year === now.getFullYear() && m.month === now.getMonth() + 1) || 0;
+        let activeMonthIndex = Math.max(0, Math.min(currentMonthIndex, months.length - 1));
+        function renderTabs() {
+            const tabsEl = document.getElementById('tabs');
+            tabsEl.innerHTML = '';
+            months.forEach((m, i) => {
+                const tab = document.createElement('div');
+                tab.className = 'tab';
+                if (i === activeMonthIndex) tab.classList.add('active');
+                if (i < currentMonthIndex) tab.classList.add('past');
+                else if (i > currentMonthIndex) tab.classList.add('future');
+                tab.textContent = m.name;
+                tab.onclick = () => switchMonth(i);
+                tabsEl.appendChild(tab);
+            });
+        }
+        function switchMonth(index) {
+            activeMonthIndex = index;
+            renderTabs();
+            renderMonth();
+        }
+        function renderMonth() {
+            const containersEl = document.getElementById('containers');
+            containersEl.innerHTML = '';
+            const m = months[activeMonthIndex];
+            const container = document.createElement('div');
+            container.className = 'container active';
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const headerRow1 = document.createElement('tr');
+            const headerRow2 = document.createElement('tr');
+            const taskTh = document.createElement('th');
+            taskTh.className = 'task';
+            taskTh.textContent = 'Tarefa';
+            headerRow1.appendChild(taskTh);
+            headerRow2.appendChild(document.createElement('th'));
+            const daysInMonth = new Date(m.year, m.month, 0).getDate();
+            const firstDay = new Date(m.year, m.month - 1, 1).getDay();
+            for (let d = 1; d <= daysInMonth; d++) {
+                const dayTh = document.createElement('th');
+                dayTh.className = 'day';
+                const dayOfWeek = (firstDay + d - 1) % 7;
+                if (dayOfWeek === 0) dayTh.classList.add('sunday');
+                else if (dayOfWeek === 6) dayTh.classList.add('saturday');
+                headerRow1.appendChild(dayTh);
+                const dayNumTh = document.createElement('th');
+                dayNumTh.className = 'day';
+                dayNumTh.textContent = d;
+                headerRow2.appendChild(dayNumTh);
+            }
+            thead.appendChild(headerRow1);
+            thead.appendChild(headerRow2);
+            table.appendChild(thead);
+            const tbody = document.createElement('tbody');
+            tasks.forEach((task, taskIndex) => {
+                const row = document.createElement('tr');
+                const taskTd = document.createElement('td');
+                taskTd.className = 'task';
+                if (taskIndex >= 91) {
+                    const input = document.createElement('input');
+                    input.className = 'custom';
+                    input.placeholder = 'Nova tarefa...';
+                    input.value = localStorage.getItem(`checklist_customtask_${m.year}_${m.month}_${taskIndex - 91}`) || '';
+                    input.oninput = () => localStorage.setItem(`checklist_customtask_${m.year}_${m.month}_${taskIndex - 91}`, input.value);
+                    taskTd.appendChild(input);
+                } else {
+                    taskTd.textContent = task;
+                }
+                row.appendChild(taskTd);
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const cell = document.createElement('td');
+                    const key = `checklist_${m.year}_${m.month}_${taskIndex}_${d}`;
+                    if (localStorage.getItem(key) === 'checked') {
+                        cell.classList.add('checked');
+                        cell.textContent = '✓';
+                    }
+                    cell.onclick = () => toggleCell(cell, key);
+                    row.appendChild(cell);
+                }
+                tbody.appendChild(row);
+            });
+            table.appendChild(tbody);
+            container.appendChild(table);
+            containersEl.appendChild(container);
+            updateProgress();
+            if (activeMonthIndex === currentMonthIndex) {
+                document.getElementById('todayBtn').classList.add('show');
+            } else {
+                document.getElementById('todayBtn').classList.remove('show');
+            }
+        }
+        function toggleCell(cell, key) {
+            if (cell.classList.contains('checked')) {
+                cell.classList.remove('checked');
+                cell.textContent = '';
+                localStorage.removeItem(key);
+            } else {
+                cell.classList.add('checked');
+                cell.textContent = '✓';
+                localStorage.setItem(key, 'checked');
+            }
+            updateProgress();
+        }
+        function updateProgress() {
+            const m = months[activeMonthIndex];
+            const daysInMonth = new Date(m.year, m.month, 0).getDate();
+            let totalChecked = 0;
+            const totalCells = tasks.length * daysInMonth;
+            for (let taskIndex = 0; taskIndex < tasks.length; taskIndex++) {
+                for (let d = 1; d <= daysInMonth; d++) {
+                    if (localStorage.getItem(`checklist_${m.year}_${m.month}_${taskIndex}_${d}`) === 'checked') {
+                        totalChecked++;
+                    }
+                }
+            }
+            const percent = Math.round((totalChecked / totalCells) * 100);
+            document.getElementById('progress').textContent = `${percent}% concluído`;
+        }
+        function scrollToToday() {
+            const today = now.getDate();
+            const table = document.querySelector('table');
+            const todayCell = table.querySelector(`th.day:nth-child(${today + 1})`);
+            if (todayCell) {
+                todayCell.scrollIntoView({ behavior: 'smooth', inline: 'center' });
+            }
+        }
+        renderTabs();
+        renderMonth();
+    </script>
+</body>
+</html>
